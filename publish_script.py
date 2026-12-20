@@ -1222,11 +1222,9 @@ class Course(BaseCanvasObject):
         self.reset_cache()
 
     def reset_cache(self) -> None:
-        if hasattr(self, 'subsections'):
-            delattr(self, 'subsections')
-
-        if hasattr(self, 'associated_courses'):
-            delattr(self, 'associated_courses')
+        # hasattr evaluates an uncached property and can fail after the blueprint PUT.
+        self.__dict__.pop('subsections', None)
+        self.__dict__.pop('associated_courses', None)
 
     def publish(self):
         """
