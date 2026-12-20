@@ -1300,20 +1300,33 @@ class Course(BaseCanvasObject):
         self._canvas_data['syllabus_body'] = syllabus
         return applied_to
 
+    def _confirm_reset(self):
+        return messagebox.askyesno(
+            title="Do You Want To Reset",
+            message=f"Are you sure you want to reset {self.course_code}?")
+
+    def _reset_content(self):
+        data = self.api_link.post(f'/courses/{self.id}/reset_content')
+        self._canvas_data['id'] = data['id']
+
     def reset(self, prompt=True):
-        """Summary
-            Resets the course
-        """
-
-        # ask for confirmation if we're not running this imported from another module
-        if __name__ != "__main__" or prompt and messagebox.askyesno(
-                title="Do You Want To Reset",
-                message=f"Are you sure you want to reset {self.course_code}?'"):
-            url = f'/courses/{self.id}/reset_content'
-            data = self.api_link.post(url)
-            self._canvas_data['id'] = data['id']
-
+        """Reset a course, preserving the non-interactive library workflow."""
+        if __name__ != "__main__" or prompt and self._confirm_reset():
+            self._reset_content()
+            return True
         return False
+
+    def reset_and_import(self, progress_bar=None):
+        # Declining must also prevent the blueprint changes and the import.
+        if not self._confirm_reset():
+            return
+        self.unset_as_blueprint()
+        try:
+            self._reset_content()
+            self.import_course(self.get_parent_course(return_dev_search=True),
+                               progress_bar=progress_bar)
+        finally:
+            self.set_as_blueprint()
 
     def import_dev_course(self, progress_bar=None, prompt=True):
         """
@@ -1752,19 +1765,12 @@ def setup_main_ui(
             return lock_module_items(bp_course, progress_bar)
         return await lock_module_items_async(bp_course, progress_bar)
 
-    def reset_and_import():
-        course = bp_course
-        course.unset_as_blueprint()
-        course.reset()
-        course.import_course(course.get_parent_course(return_dev_search=True), progress_bar=progress_bar)
-        course.set_as_blueprint()
-
     updates = [
         {
             'name': 'reset_and_import',
             'argument': 'reset',
             'message': "Do you want to reset this course and import DEV?",
-            'func': reset_and_import,
+            'func': lambda: bp_course.reset_and_import(progress_bar=progress_bar),
             'hide': True,
         },
         {
